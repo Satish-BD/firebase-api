@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+
+
+<head>
+  <title>FCM Subscribe</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    input,
+    button {
+      width: 100%;
+      padding: 8px;
+      margin: 6px 0;
+    }
+    pre {
+      background: #eee;
+      padding: 10px;
+      height: 150px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>Subscribe to Notifications</h2>
+  <input type="text" id="suc" placeholder="Enter SUC Code" />
+  <input type="text" id="student_name" placeholder="Student Name" />
+  <input type="text" id="campus_name" placeholder="Campus Name" />
+  <input type="text" id="course_name" placeholder="Course Name" />
+  <button id="sendBtn">Subscribe</button>
+  
+  <pre id="log"></pre>
+
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-messaging-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDNn6mTQSSziK0euwazJYp7vQPZoT3ZEPo",
+      authDomain: "callwebview-61c3a.firebaseapp.com",
+      projectId: "callwebview-61c3a",
+      messagingSenderId: "440935657909",
+      appId: "1:440935657909:web:86f4e12e35802f8d91a9fc"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const messaging = firebase.messaging();
+    const db = firebase.firestore();
+
+    function log(msg) {
+      console.log(msg);
+      document.getElementById("log").textContent += msg + "\n";
+    }
+
+    async function subscribeUser(suc, student, campus, course) {
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") throw new Error("Notification permission denied");
+
+        // const registration = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+        const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+
+        log("✅ Service Worker registered");
+
+        const token = await messaging.getToken({
+          vapidKey: 'BEBSBvKWLGx6At08ltRQ9Q-r2dNG7xUHIXQLOZMT-8va2QlL02yTBxmahf58Dgu3x0_uIbinrS2PS7Zes8yzZS4',
+          serviceWorkerRegistration: registration
+        });
+
+        if (!token) throw new Error("Failed to get FCM token");
+        log("✅ FCM Token: " + token);
+
+        await db.collection("topics").doc(suc).set({
+          suc,
+          student_name: student,
+          campus_name: campus,
+          course_name: course,
+          fcm_token: token,
+          timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+
+        const topics = [suc, campus, course].map(s => s.toLowerCase().replace(/\s/g, '_'));
+        const res = await fetch('http://10.70.9.15:3000/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token, topics, suc, student_name: student, campus_name: campus, course_name: course })
+        });
+
+        if (!res.ok) throw new Error(await res.text());
+        log("🎉 Subscribed to topics: " + topics.join(', '));
+        alert("Subscribed successfully!");
+      } catch (err) {
+        log("❌ " + err.message);
+        alert("Error: " + err.message);
+      }
+    }
+
+    document.getElementById("sendBtn").addEventListener("click", () => {
+      console.log("sendbtn-clicked")
+      const suc = document.getElementById("suc").value.trim();
+      const student = document.getElementById("student_name").value.trim();
+      const campus = document.getElementById("campus_name").value.trim();
+      const course = document.getElementById("course_name").value.trim();
+
+      if (!suc || !student || !campus || !course) return alert("Please fill all fields");
+      subscribeUser(suc, student, campus, course);
+    });
+  </script>
+</body>
+</html>
